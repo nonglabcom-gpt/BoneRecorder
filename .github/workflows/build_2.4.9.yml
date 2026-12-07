@@ -1,0 +1,70 @@
+name: Build Bones REC 2.4.9
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SOURCE_ZIP: Bones_REC_2.4.9_Fixed_Player_Source.zip
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check source archive
+        run: |
+          if [ ! -f "$SOURCE_ZIP" ]; then
+            echo "Source archive not found: $SOURCE_ZIP"
+            echo "Files in repository root:"
+            ls -la
+            exit 1
+          fi
+          unzip -t "$SOURCE_ZIP" >/dev/null
+
+      - name: Extract source
+        run: |
+          mkdir -p source
+          unzip -q "$SOURCE_ZIP" -d source
+          test -f source/BoneRecorder/settings.gradle
+          test -f source/BoneRecorder/app/build.gradle
+
+      - name: Locate Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Accept licenses and install Android packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build debug APK
+        run: gradle --no-daemon --stacktrace -p source/BoneRecorder assembleDebug
+
+      - name: Verify APK
+        run: test -s source/BoneRecorder/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bones-REC-2.4.9-debug-APK
+          path: source/BoneRecorder/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
