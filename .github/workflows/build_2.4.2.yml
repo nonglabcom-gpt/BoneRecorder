@@ -69,7 +69,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="Bones_REC_2.4.2_Fullscreen_Zoom_Source.zip"
+          ZIP="Bones_REC_2.4.2_Fullscreen_FreeZoom_Source.zip"
           if [ ! -f "$ZIP" ]; then
             echo "Source archive not found at repository root: $ZIP"
             echo "Files in repository root:"
@@ -82,7 +82,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          unzip -q Bones_REC_2.4.2_Fullscreen_Zoom_Source.zip -d source
+          unzip -q Bones_REC_2.4.2_Fullscreen_FreeZoom_Source.zip -d source
           PROJECT_DIR="source/BoneRecorder"
           test -f "$PROJECT_DIR/settings.gradle"
           test -f "$PROJECT_DIR/build.gradle"
