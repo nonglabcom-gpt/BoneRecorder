@@ -1,0 +1,108 @@
+name: Build Bones REC 2.4.12
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bones-rec-2-4-12-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SOURCE_ZIP: Bones_REC_2.4.12_Stability_Gesture_Fix_Source.zip
+  ANDROID_COMPILE_SDK: '35'
+  ANDROID_BUILD_TOOLS: '35.0.0'
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$SOURCE_ZIP" ]]; then
+            echo "::error::Source archive not found at repository root: $SOURCE_ZIP"
+            echo "Files in repository root:"
+            ls -lah
+            exit 1
+          fi
+          unzip -t "$SOURCE_ZIP"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # v4 no longer requests the retired Android SDK package named 'tools'.
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          packages: 'platform-tools'
+
+      - name: Install required Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --install \
+            "platforms;android-${ANDROID_COMPILE_SDK}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}"
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Extract and verify Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p source
+          unzip -q "$SOURCE_ZIP" -d source
+
+          PROJECT_DIR="source/BoneRecorder"
+          test -f "$PROJECT_DIR/settings.gradle"
+          test -f "$PROJECT_DIR/build.gradle"
+          test -f "$PROJECT_DIR/app/build.gradle"
+          test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          test -f "$PROJECT_DIR/app/src/main/java/vn/bones/recorder/VideoPlayerActivity.java"
+          test -f "$PROJECT_DIR/app/src/main/res/layout/activity_video_player.xml"
+
+          echo "Android project verified at: $PROJECT_DIR"
+
+      - name: Build debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --stacktrace \
+            -p source/BoneRecorder \
+            assembleDebug
+
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="source/BoneRecorder/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK_PATH"
+          ls -lh "$APK_PATH"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bones-REC-2.4.12-debug-APK
+          path: source/BoneRecorder/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
